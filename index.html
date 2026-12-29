@@ -1983,6 +1983,10 @@ function parse(s){
  return String(s).split(/\r?\n/).map(x=>x.trim()).map(x=>{const m=x.match(/(?:^|[^\d])(\d{3})\s*[-–—\s]\s*(\d{2})(?:[^\d]|$)/);return m?m[1]+'-'+m[2]:null;}).filter(Boolean);
 }
 const positions={hundreds:[0],tens:[1],units:[2],bottomTens:[3],bottomUnits:[4],top:[1,2],bottom:[3,4],pin:[0,1,2],both:[1,2,3,4],all:[0,1,2,3,4]};
+function roodFullHit(row,pos,chosen){
+ const digits=row.replace('-','');
+ return pos.length>0 && pos.every(p=>chosen.includes(Number(digits[p])));
+}
 function analyze(){
  const rows=parse(history.value),mode=$('roodMode').value,pos=positions[mode];
  const period=Math.max(2,Math.min(300,Number($('roodPeriod').value)||20));
@@ -2011,7 +2015,7 @@ function analyze(){
  }
  const evaluated=candidates.map(digits=>{
   const set=new Set(digits);
-  const hit=actualSets.reduce((acc,actual)=>acc+(digits.some(d=>actual.has(d))?1:0),0);
+  const hit=data.reduce((acc,row)=>acc+(roodFullHit(row,pos,digits)?1:0),0);
   const matches=digits.reduce((acc,d)=>acc+actualSets.reduce((x,actual)=>x+(actual.has(d)?1:0),0),0);
   const frequency=digits.reduce((acc,d)=>acc+counts[d],0);
   const recency=digits.reduce((acc,d)=>acc+recent[d],0);
@@ -2027,10 +2031,12 @@ function analyze(){
  head.append(hrow);
  const digitHits=Array(10).fill(0);
  data.forEach((r,i)=>{
-  const actual=actualSets[i],ok=chosen.some(d=>actual.has(d));
+  const actual=actualSets[i],ok=roodFullHit(r,pos,chosen);
   const tr=document.createElement('tr');
   [String(rows.length-data.length+i+1),r].forEach(t=>{const td=document.createElement('td');td.textContent=t;tr.append(td);});
-  const chosenCell=document.createElement('td');chosenCell.className='rood-chosen'+(ok?' rood-set-hit':'');
+  const chosenCell=document.createElement('td');chosenCell.className='rood-chosen'+(ok?' rood-set-hit':' rood-set-miss');
+  chosenCell.style.setProperty('background',ok?'#b5f338':'#ffffff','important');
+  chosenCell.style.setProperty('color','#15300a','important');
   chosen.forEach(d=>{const mark=document.createElement('span');mark.textContent=String(d);mark.className='rood-mini-digit';if(actual.has(d))digitHits[d]++;chosenCell.append(mark);});
   tr.append(chosenCell);
   for(let d=0;d<10;d++){const td=document.createElement('td');td.textContent=String(d);td.className='rood-check-digit'+(actual.has(d)?' rood-blue':'');tr.append(td);}
@@ -2038,9 +2044,10 @@ function analyze(){
  });
  const label=flowType==='sequential'?'ไหลแบบเรียง':'ไหลแบบแยก';
  $('roodSummary').textContent=label+' · ชุดที่ตรงผลย้อนหลังมากที่สุด: '+chosen.join('')+' · ตรง '+best.hit+'/'+data.length+' งวด ('+(100*best.hit/data.length).toFixed(1)+'%) · ตรวจ '+evaluated.length+' ชุด';
- $('roodCheckSummary').textContent='ใช้ชุด '+chosen.join('')+' ตรวจย้อนหลัง '+data.length+' งวด · สีเขียวเหลือง = ชุดเลขไหลตรงผลจริงอย่างน้อยหนึ่งหลัก · สีฟ้า = เลขที่ออกจริงในหลักที่เลือก · ผลย้อนหลังไม่รับประกันงวดถัดไป';
+ $('roodCheckSummary').textContent='ใช้ชุด '+chosen.join('')+' ตรวจย้อนหลัง '+data.length+' งวด · สีเขียวเหลือง = ชุดเลขไหลตรงผลจริงครบทุกหลักที่เลือก · สีฟ้า = เลขที่ออกจริงในหลักที่เลือก · ผลย้อนหลังไม่รับประกันงวดถัดไป';
 }
 $('roodRun').addEventListener('click',analyze);
+['roodMode','roodFlowType','roodPeriod','roodDigitCount'].forEach(id=>$(id).addEventListener('change',()=>{if(parse(history.value).length)analyze();}));
 
 })();
 </script><script id="rood-auto-script">
@@ -2058,7 +2065,7 @@ function bestSet(data,positions,count,style){
  const candidates=[];
  if(style==='sequential'){for(let start=0;start<10;start++)candidates.push(Array.from({length:count},(_,i)=>(start+i)%10));}
  else{function build(arr,start){if(arr.length===count){candidates.push(arr);return;}for(let d=start;d<=10-(count-arr.length);d++)build([...arr,d],d+1);}build([],0);}
- const scored=candidates.map(digits=>({digits,hit:actuals.filter(set=>digits.some(d=>set.has(d))).length,match:actuals.reduce((sum,set)=>sum+digits.filter(d=>set.has(d)).length,0),frequency:digits.reduce((sum,d)=>sum+freq[d],0),recent:digits.reduce((sum,d)=>sum+recent[d],0)}));
+ const scored=candidates.map(digits=>({digits,hit:actuals.filter(set=>Array.from(set).every(d=>digits.includes(d))).length,match:actuals.reduce((sum,set)=>sum+digits.filter(d=>set.has(d)).length,0),frequency:digits.reduce((sum,d)=>sum+freq[d],0),recent:digits.reduce((sum,d)=>sum+recent[d],0)}));
  scored.sort((a,b)=>b.hit-a.hit||b.match-a.match||b.frequency-a.frequency||b.recent-a.recent||a.digits.join('').localeCompare(b.digits.join('')));
  return scored[0];
 }
